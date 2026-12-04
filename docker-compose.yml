@@ -21,7 +21,7 @@ services:
    - "max_wal_senders=0"
 
  manager:
-  image: ghcr.io/luanti-golang/luanti-hosting-manager:sha-d8b90e5
+  image: ghcr.io/luanti-golang/luanti-hosting-manager:sha-36d8df0
   restart: always
   depends_on:
     postgres:
