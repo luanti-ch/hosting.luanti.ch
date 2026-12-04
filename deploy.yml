@@ -17,16 +17,17 @@
         dest: "{{compose_directory}}/{{item}}"
       with_items:
        - "docker-compose.yml"
-       - "haproxy.cfg"
        - "redirect.conf"
        - ".env"
 
     - name: Update deployment
       shell: |
+        set -e
         docker compose pull
-        docker compose up -d mt-hosting-active
-        sleep 10
-        docker compose up -d mt-hosting-passive
-        docker compose up -d
+        docker compose up -d --remove-orphans postgres redirect
+        # first deploy only: rollout needs a running manager to replace
+        docker compose up -d --no-recreate manager
+        # zero-downtime: start the new manager, wait until healthy, remove the old one
+        docker rollout --wait-after-healthy 10 manager
       args:
         chdir: "{{compose_directory}}"

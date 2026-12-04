@@ -1,69 +1,50 @@
-version: "2"
 
 services:
  postgres:
-  image: postgres:17.6
+  image: postgres:19.0
   restart: always
   shm_size: '2gb'
   environment:
    POSTGRES_PASSWORD: enter
+   PGDATA: /var/lib/postgresql
   volumes:
-   - "./data/postgres:/var/lib/postgresql/data"
+   - "./data/postgres:/var/lib/postgresql"
   command:
    - "postgres"
    - "-c"
-   - "shared_buffers=4GB"
+   - "shared_buffers=2GB"
    - "-c"
    - "synchronous_commit=off"
-  logging:
-   options:
-    max-size: 50m
+   - "-c"
+   - "wal_level=minimal"
+   - "-c"
+   - "max_wal_senders=0"
 
- mt-hosting-active: &hosting
-  image: ghcr.io/luanti-hosting/mt-hosting-manager:latest
+ manager:
+  image: ghcr.io/luanti-golang/luanti-hosting-manager:0.2.0
   restart: always
-  working_dir: /data
-  stop_grace_period: 5m
-  environment:
-   - ENABLE_WORKER=true
   depends_on:
-   - postgres
+    postgres:
+      condition: service_started
   networks:
    - default
    - terminator
   env_file:
    - private.env
    - .env
-  volumes:
-   - "./data:/data"
-   - "./id_rsa:/id_rsa"
-
- mt-hosting-passive:
-  <<: *hosting
-  environment:
-   - ENABLE_WORKER=false
-
- haproxy:
-  image: haproxy:3.2.9
-  networks:
-   - terminator
-   - default
-  restart: always
-  depends_on:
-   - mt-hosting-active
-   - mt-hosting-passive
+  healthcheck:
+   test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/healthz"]
+   interval: 5s
+   timeout: 3s
+   retries: 3
+   start_period: 10s
   labels:
     - "traefik.enable=true"
     - "traefik.docker.network=terminator"
     - "traefik.http.routers.luanti-hosting.rule=Host(`hosting.luanti.ch`)"
-    - "traefik.http.services.luanti-hosting.loadbalancer.server.port=80"
+    - "traefik.http.services.luanti-hosting.loadbalancer.server.port=8080"
     - "traefik.http.routers.luanti-hosting.entrypoints=websecure"
     - "traefik.http.routers.luanti-hosting.tls.certresolver=default"
-  volumes:
-   - "./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"
-  logging:
-   options:
-    max-size: 50m
 
  redirect:
   image: nginx:1.31.1
